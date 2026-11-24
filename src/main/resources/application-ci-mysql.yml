@@ -1,0 +1,42 @@
+# CI MySQL integration test profile.
+# Uses environment variables for database connection to support GitHub Actions service containers.
+
+spring:
+  datasource:
+    url: ${NGW_DB_URL}
+    username: ${NGW_DB_USERNAME}
+    password: ${NGW_DB_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+      naming:
+        physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+    open-in-view: false
+    database-platform: com.cmp.ngw.infrastructure.configuration.MySQLCustomDialect
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration-mysql
+
+# Disable mail health check for CI
+management:
+  health:
+    mail:
+      enabled: false
+
+# Disable worker and SMTP connectivity check for CI
+ngw:
+  worker:
+    enabled: false
+  smtp:
+    connectivity-check:
+      enabled: false
+
+# Disable Swagger/API documentation for CI
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
