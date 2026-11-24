@@ -1,0 +1,23 @@
+# Maven build output
+target/
+
+# Maven wrapper - keep only the wrapper properties file
+.mvn/*
+!.mvn/wrapper/
+.mvn/wrapper/*
+!.mvn/wrapper/maven-wrapper.properties
+
+# Local database files
+*.mv.db
+*.trace.db
+
+# Database backups - never commit database dumps
+database-backup*.sql
+
+# Temporary file backups
+*.bak
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example

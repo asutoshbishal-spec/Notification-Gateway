@@ -1,0 +1,70 @@
+spring:
+  application:
+    name: cmp-notification-gateway
+  profiles:
+    # Local profile is the default. Override with --spring.profiles.active=prod.
+    active: local
+  mail:
+    # Bound from the same NGW_SMTP_* environment variables.
+    host: ${NGW_SMTP_HOST:}
+    port: ${NGW_SMTP_PORT:587}
+    username: ${NGW_SMTP_USERNAME:}
+    password: ${NGW_SMTP_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${NGW_SMTP_AUTH:false}
+          starttls.enable: ${NGW_SMTP_STARTTLS:false}
+          ssl.enable: ${NGW_SMTP_SSL:false}
+          connectiontimeout: ${NGW_SMTP_CONNECT_TIMEOUT:10000}
+          timeout: ${NGW_SMTP_READ_TIMEOUT:10000}
+          writetimeout: ${NGW_SMTP_WRITE_TIMEOUT:10000}
+
+server:
+  port: ${NGW_SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+# ---------------------------------------------------------------------------
+# NGW application configuration
+# ---------------------------------------------------------------------------
+ngw:
+  worker:
+    # Delivery worker stays disabled until SMTP is configured by the CMP
+    # module owner. Enable explicitly per environment.
+    enabled: ${NGW_WORKER_ENABLED:false}
+    fixed-delay-ms: ${NGW_WORKER_FIXED_DELAY_MS:15000}
+    batch-size: ${NGW_WORKER_BATCH_SIZE:10}
+    max-attempts: ${NGW_MAX_ATTEMPTS:3}
+    backoff-base-ms: ${NGW_BACKOFF_BASE_MS:2000}
+    backoff-max-ms: ${NGW_BACKOFF_MAX_MS:300000}
+    stale-processing-threshold-ms: ${NGW_STALE_PROCESSING_THRESHOLD_MS:300000}
+    recovery-delay-ms: ${NGW_RECOVERY_DELAY_MS:60000}
+
+  smtp:
+    # All SMTP settings come from the environment. No credentials are
+    # hardcoded anywhere in this project.
+    host: ${NGW_SMTP_HOST:}
+    port: ${NGW_SMTP_PORT:587}
+    username: ${NGW_SMTP_USERNAME:}
+    password: ${NGW_SMTP_PASSWORD:}
+    auth: ${NGW_SMTP_AUTH:false}
+    starttls: ${NGW_SMTP_STARTTLS:false}
+    ssl: ${NGW_SMTP_SSL:false}
+    connect-timeout-ms: ${NGW_SMTP_CONNECT_TIMEOUT:10000}
+    read-timeout-ms: ${NGW_SMTP_READ_TIMEOUT:10000}
+    write-timeout-ms: ${NGW_SMTP_WRITE_TIMEOUT:10000}
+    connectivity-check:
+      enabled: ${NGW_SMTP_CONNECTIVITY_CHECK:false}
+
+  logging:
+    # Request bodies and template data are never logged in full.
+    log-request-body: ${NGW_LOG_REQUEST_BODY:false}

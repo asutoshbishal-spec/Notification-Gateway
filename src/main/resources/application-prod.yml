@@ -1,0 +1,41 @@
+# Production profile.
+#
+# IMPORTANT - PENDING ITEMS:
+#  * CMP production database has NOT been confirmed. Externalize
+#    spring.datasource.* via environment variables / secrets manager.
+#  * Service-to-service authentication standard for CMP -> NGW is
+#    pending approval by the CMP security owner. No security
+#    configuration is implemented yet.
+#  * SMTP settings must be supplied via the NGW_SMTP_* environment
+#    variables listed in .env.example. No credentials are stored here.
+
+spring:
+  datasource:
+    url: ${NGW_DB_URL:}
+    username: ${NGW_DB_USERNAME:}
+    password: ${NGW_DB_PASSWORD:}
+    driver-class-name: ${NGW_DB_DRIVER:}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+
+ngw:
+  worker:
+    enabled: ${NGW_WORKER_ENABLED:false}
+  smtp:
+    connectivity-check:
+      enabled: ${NGW_SMTP_CONNECTIVITY_CHECK:false}
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    root: WARN
+    com.cmp.ngw: INFO

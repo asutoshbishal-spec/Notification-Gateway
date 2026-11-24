@@ -1,0 +1,89 @@
+{
+  "info": {
+    "name": "CMP Notification Gateway (NGW)",
+    "description": "Local API collection for NGW. Base URL: http://localhost:8080",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "notificationId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": { "raw": "{{baseUrl}}/actuator/health", "host": ["{{baseUrl}}"], "path": ["actuator", "health"] }
+      }
+    },
+    {
+      "name": "Submit - Partner Onboarding (valid)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "{{$guid}}" },
+          { "key": "X-Client-Id", "value": "cmp-partner-module" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"notificationType\": \"PARTNER_ONBOARDING\",\n  \"recipients\": {\n    \"to\": [\"admin@example.com\", \"partner@example.com\"],\n    \"cc\": [\"support@example.com\"],\n    \"bcc\": []\n  },\n  \"templateData\": {\n    \"partnerName\": \"ABC Telecom\",\n    \"contactName\": \"John\",\n    \"partnerId\": \"PARTNER001\"\n  },\n  \"referenceId\": \"PARTNER001\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/v1/notifications/email", "host": ["{{baseUrl}}"], "path": ["api", "v1", "notifications", "email"] }
+      }
+    },
+    {
+      "name": "Submit - Invalid email",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"notificationType\": \"USER_CREATED\",\n  \"recipients\": { \"to\": [\"not-an-email\"] },\n  \"templateData\": { \"userName\": \"Jane\", \"userId\": \"U1\" }\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/v1/notifications/email", "host": ["{{baseUrl}}"], "path": ["api", "v1", "notifications", "email"] }
+      }
+    },
+    {
+      "name": "Submit - Missing template variables",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"notificationType\": \"PARTNER_ONBOARDING\",\n  \"recipients\": { \"to\": [\"admin@example.com\"] },\n  \"templateData\": { \"partnerName\": \"ABC Telecom\" },\n  \"referenceId\": \"PARTNER009\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/v1/notifications/email", "host": ["{{baseUrl}}"], "path": ["api", "v1", "notifications", "email"] }
+      }
+    },
+    {
+      "name": "Submit - Unsupported type (missing template)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"notificationType\": \"SMS_ALERT\",\n  \"recipients\": { \"to\": [\"a@b.com\"] },\n  \"templateData\": {}\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/v1/notifications/email", "host": ["{{baseUrl}}"], "path": ["api", "v1", "notifications", "email"] }
+      }
+    },
+    {
+      "name": "Get by notification ID",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": { "raw": "{{baseUrl}}/api/v1/notifications/{{notificationId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "notifications", "{{notificationId}}"] }
+      }
+    },
+    {
+      "name": "List by referenceId",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": { "raw": "{{baseUrl}}/api/v1/notifications?referenceId=PARTNER001", "host": ["{{baseUrl}}"], "path": ["api", "v1", "notifications"], "query": [{ "key": "referenceId", "value": "PARTNER001" }] }
+      }
+    }
+  ]
+}
