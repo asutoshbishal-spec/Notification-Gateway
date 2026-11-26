@@ -12,6 +12,7 @@ import com.cmp.ngw.infrastructure.persistence.entity.EmailTemplateEntity;
 import com.cmp.ngw.infrastructure.persistence.entity.NotificationEntity;
 import com.cmp.ngw.infrastructure.persistence.repository.NotificationRecipientRepository;
 import com.cmp.ngw.infrastructure.persistence.repository.NotificationRepository;
+import com.cmp.ngw.domain.exception.TemplateConfigurationException;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -186,5 +187,22 @@ class NotificationServiceTest {
         n.setIdempotencyKey("idem-1");
         n.setClientId("cmp-module");
         return n;
+    }
+
+    @Test
+    void rejectsInvalidTemplateConfigurationBeforePersistence() {
+        when(templateService.resolveTemplate(NotificationType.PARTNER_ONBOARDING))
+                .thenReturn(activeTemplate());
+
+        doThrow(new TemplateConfigurationException(
+                "Invalid required_variables configuration"))
+                .when(templateService).validateVariables(any(), any());
+
+        assertThrows(
+                TemplateConfigurationException.class,
+                () -> service.submit(validRequest()));
+
+        verify(notificationRepository, never()).save(any());
+        verify(recipientRepository, never()).saveAll(any());
     }
 }

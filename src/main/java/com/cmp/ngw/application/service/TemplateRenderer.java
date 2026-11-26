@@ -1,11 +1,13 @@
 package com.cmp.ngw.application.service;
 
 import com.cmp.ngw.domain.exception.MissingTemplateVariablesException;
-import com.cmp.ngw.domain.exception.NotificationValidationException;
+import com.cmp.ngw.domain.exception.TemplateConfigurationException;
 import com.cmp.ngw.domain.model.RenderedEmail;
 import com.cmp.ngw.infrastructure.persistence.entity.EmailTemplateEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.HtmlUtils;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,28 +18,37 @@ import java.util.regex.Pattern;
 /**
  * Renders DB-managed email templates.
  *
- * Templates only support simple {{placeholder}} substitution - there is
- * deliberately no expression language, script execution or template
- * inheritance, so template content cannot execute arbitrary code.
+ * Templates only support simple {{placeholder}} substitution.
  * Dynamic values are HTML-escaped before being placed into the HTML body.
  */
 @Component
 public class TemplateRenderer {
 
-    private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{\\s*([A-Za-z0-9_.-]+)\\s*}}");
+    private static final Pattern PLACEHOLDER =
+            Pattern.compile("\\{\\{\\s*([A-Za-z0-9_.-]+)\\s*}}");
+
+    private final ObjectMapper objectMapper;
+
+    public TemplateRenderer(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+    }
 
     /**
-     * Validates that all mandatory placeholders have non-blank values and
-     * returns the rendered subject + HTML body.
+     * Validates mandatory placeholders and renders the subject and HTML body.
      */
-    public RenderedEmail render(EmailTemplateEntity template, Map<String, String> templateData,
-                                List<String> to, List<String> cc, List<String> bcc) {
+    public RenderedEmail render(EmailTemplateEntity template,
+                                Map<String, String> templateData,
+                                List<String> to,
+                                List<String> cc,
+                                List<String> bcc) {
+
         Map<String, String> data = templateData == null ? Map.of() : templateData;
         List<String> required = parseRequiredVariables(template.getRequiredVariables());
 
         List<String> missing = required.stream()
                 .filter(name -> data.get(name) == null || data.get(name).isBlank())
                 .toList();
+
         if (!missing.isEmpty()) {
             throw new MissingTemplateVariablesException(
                     "Missing mandatory template variables for template '"
@@ -48,70 +59,109 @@ public class TemplateRenderer {
         String subject = substitute(template.getSubjectTemplate(), data, false);
         String body = substitute(template.getBodyHtml(), data, true);
 
-        return new RenderedEmail(subject, body,
-                List.copyOf(to), List.copyOf(cc), List.copyOf(bcc));
+        return new RenderedEmail(
+                subject,
+                body,
+                List.copyOf(to),
+                List.copyOf(cc),
+                List.copyOf(bcc));
     }
 
-    /** All placeholder names referenced anywhere in the template. */
+    /**
+     * Extracts all placeholder names referenced in template text.
+     */
     public List<String> extractPlaceholders(String templateText) {
         List<String> names = new ArrayList<>();
+
         if (templateText == null) {
             return names;
         }
-        Matcher m = PLACEHOLDER.matcher(templateText);
-        while (m.find()) {
-            names.add(m.group(1));
+
+        Matcher matcher = PLACEHOLDER.matcher(templateText);
+
+        while (matcher.find()) {
+            names.add(matcher.group(1));
         }
+
         return names;
     }
 
-    private String substitute(String templateText, Map<String, String> data, boolean htmlEscape) {
+    private String substitute(String templateText,
+                              Map<String, String> data,
+                              boolean htmlEscape) {
+
         if (templateText == null) {
             return "";
         }
-        Matcher m = PLACEHOLDER.matcher(templateText);
-        StringBuilder out = new StringBuilder();
-        while (m.find()) {
-            String name = m.group(1);
+
+        Matcher matcher = PLACEHOLDER.matcher(templateText);
+        StringBuilder output = new StringBuilder();
+
+        while (matcher.find()) {
+            String name = matcher.group(1);
             String value = data.getOrDefault(name, "");
-            // Optional placeholders render empty when not supplied.
-            m.appendReplacement(out, Matcher.quoteReplacement(
-                    htmlEscape ? HtmlUtils.htmlEscape(value) : value));
+
+            matcher.appendReplacement(
+                    output,
+                    Matcher.quoteReplacement(
+                            htmlEscape ? HtmlUtils.htmlEscape(value) : value));
         }
-        m.appendTail(out);
-        return out.toString();
+
+        matcher.appendTail(output);
+        return output.toString();
     }
 
-    /** Parses the required_variables JSON array; returns empty list on null/blank/invalid. */
-    @SuppressWarnings("unchecked")
+    /**
+     * Parses mandatory template variables from a JSON array.
+     *
+     * NULL means no mandatory variables.
+     * An empty JSON array is also valid.
+     * Invalid configuration must never silently disable validation.
+     */
     List<String> parseRequiredVariables(String json) {
-        if (json == null || json.isBlank()) {
+
+        if (json == null) {
             return List.of();
         }
-        try {
-            // Minimal JSON array parsing without pulling in a mapper here.
-            String trimmed = json.trim();
-            if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) {
-                return List.of();
-            }
-            String inner = trimmed.substring(1, trimmed.length() - 1).trim();
-            if (inner.isEmpty()) {
-                return List.of();
-            }
-            List<String> result = new ArrayList<>();
-            for (String part : inner.split(",")) {
-                String name = part.trim();
-                if (name.length() >= 2 && name.startsWith("\"") && name.endsWith("\"")) {
-                    name = name.substring(1, name.length() - 1);
-                }
-                if (!name.isEmpty()) {
-                    result.add(name);
-                }
-            }
-            return result;
-        } catch (RuntimeException e) {
-            throw new NotificationValidationException(
-                    "Invalid required_variables configuration on template: " + e.getMessage());
+
+        if (json.isBlank()) {
+            throw new TemplateConfigurationException(
+                    "Template required_variables cannot be blank");
         }
+
+        JsonNode root;
+
+        try {
+            root = objectMapper.readTree(json);
+        } catch (Exception e) {
+            throw new TemplateConfigurationException(
+                    "Template required_variables contains invalid JSON", e);
+        }
+
+        if (root == null || !root.isArray()) {
+            throw new TemplateConfigurationException(
+                    "Template required_variables must be a JSON array");
+        }
+
+        List<String> result = new ArrayList<>();
+
+        for (JsonNode node : root) {
+
+            if (!node.isString()) {
+                throw new TemplateConfigurationException(
+                        "Every required_variables entry must be a string");
+            }
+
+            String name = node.asString();
+
+            if (name.isBlank()) {
+                throw new TemplateConfigurationException(
+                        "Required variable names cannot be blank");
+            }
+
+            result.add(name);
+        }
+
+        return List.copyOf(result);
     }
 }

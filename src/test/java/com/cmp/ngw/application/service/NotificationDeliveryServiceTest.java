@@ -60,7 +60,8 @@ class NotificationDeliveryServiceTest {
         properties.getWorker().setBackoffMaxMs(60000);
         properties.getWorker().setStaleProcessingThresholdMs(300000);
         service = new NotificationDeliveryService(notificationRepository, recipientRepository,
-                claimService, completionService, templateService, new TemplateRenderer(),
+                claimService, completionService, templateService,
+                new TemplateRenderer(new ObjectMapper()),
                 emailProvider, properties, new ObjectMapper());
     }
 
@@ -159,6 +160,47 @@ class NotificationDeliveryServiceTest {
         verify(emailProvider, never()).send(any());
         verify(completionService).complete(eq(id), eq(token), eq(CompletionKind.PERMANENT),
                 eq("TEMPLATE_RENDER_FAILED"), anyString());
+    }
+
+    @Test
+    void invalidTemplateConfigurationResultsInPermanentFailure() {
+        NotificationEntity n = pendingNotification();
+        UUID id = n.getNotificationId();
+        UUID token = UUID.randomUUID();
+
+        // Simulate malformed database template configuration.
+        n.getTemplate().setRequiredVariables("[\"userName\",");
+
+        when(notificationRepository.findDuePending(any(), any(Pageable.class)))
+                .thenReturn(List.of(n));
+        when(claimService.claim(id))
+                .thenReturn(Optional.of(new NotificationClaimService.Claim(id, token)));
+        when(notificationRepository.findByNotificationId(id))
+                .thenReturn(Optional.of(n));
+        when(recipientRepository.findByNotificationId(id))
+                .thenReturn(recipients(n));
+        when(templateService.findById(n.getTemplate().getTemplateId()))
+                .thenReturn(n.getTemplate());
+        when(emailProvider.isConfigured()).thenReturn(true);
+
+        when(completionService.complete(
+                eq(id),
+                eq(token),
+                eq(CompletionKind.PERMANENT),
+                eq("TEMPLATE_CONFIGURATION_INVALID"),
+                anyString()
+        )).thenReturn(true);
+
+        service.processPendingBatch();
+
+        verify(emailProvider, never()).send(any());
+        verify(completionService).complete(
+                eq(id),
+                eq(token),
+                eq(CompletionKind.PERMANENT),
+                eq("TEMPLATE_CONFIGURATION_INVALID"),
+                anyString()
+        );
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.cmp.ngw.application.port.EmailProvider;
 import com.cmp.ngw.domain.enums.RecipientType;
 import com.cmp.ngw.domain.exception.EmailDeliveryException;
 import com.cmp.ngw.domain.exception.MissingTemplateVariablesException;
+import com.cmp.ngw.domain.exception.TemplateConfigurationException;
 import com.cmp.ngw.domain.exception.NotificationValidationException;
 import com.cmp.ngw.domain.exception.TemplateNotFoundException;
 import com.cmp.ngw.domain.model.RenderedEmail;
@@ -167,9 +168,23 @@ public class NotificationDeliveryService {
         RenderedEmail email;
         try {
             email = templateRenderer.render(template, data, to, cc, bcc);
+               } catch (TemplateConfigurationException e) {
+            log.error("Template configuration invalid for notification {}: {}",
+                    notificationId, e.getMessage());
+
+            return new DeliveryOutcome(
+                    CompletionKind.PERMANENT,
+                    "TEMPLATE_CONFIGURATION_INVALID",
+                    e.getMessage());
+
         } catch (MissingTemplateVariablesException | NotificationValidationException e) {
-            log.error("Template render failed for notification {}: {}", notificationId, e.getMessage());
-            return new DeliveryOutcome(CompletionKind.PERMANENT, "TEMPLATE_RENDER_FAILED", e.getMessage());
+            log.error("Template render failed for notification {}: {}",
+                    notificationId, e.getMessage());
+
+            return new DeliveryOutcome(
+                    CompletionKind.PERMANENT,
+                    "TEMPLATE_RENDER_FAILED",
+                    e.getMessage());
         }
 
         // Provider send

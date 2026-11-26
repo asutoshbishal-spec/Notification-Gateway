@@ -1,10 +1,14 @@
 package com.cmp.ngw.application.service;
 
 import com.cmp.ngw.domain.exception.MissingTemplateVariablesException;
+import com.cmp.ngw.domain.exception.TemplateConfigurationException;
 import com.cmp.ngw.domain.model.RenderedEmail;
 import com.cmp.ngw.infrastructure.persistence.entity.EmailTemplateEntity;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Map;
@@ -19,7 +23,7 @@ class TemplateRendererTest {
 
     @BeforeEach
     void setUp() {
-        renderer = new TemplateRenderer();
+       renderer = new TemplateRenderer(new ObjectMapper());
     }
 
     private EmailTemplateEntity template(String requiredJson) {
@@ -93,5 +97,40 @@ class TemplateRendererTest {
     void extractsPlaceholderNames() {
         List<String> names = renderer.extractPlaceholders("Hi {{ userName }} id {{userId}}");
         assertEquals(List.of("userName", "userId"), names);
+    }
+
+    @Test
+    void allowsNullRequiredVariablesConfiguration() {
+        assertEquals(List.of(), renderer.parseRequiredVariables(null));
+    }
+
+    @Test
+    void rejectsBlankRequiredVariablesConfiguration() {
+        assertThrows(TemplateConfigurationException.class,
+                () -> renderer.parseRequiredVariables(" "));
+    }
+
+    @Test
+    void rejectsMalformedRequiredVariablesJson() {
+        assertThrows(TemplateConfigurationException.class,
+                () -> renderer.parseRequiredVariables("[\"partnerName\","));
+    }
+
+    @Test
+    void rejectsNonArrayRequiredVariablesJson() {
+        assertThrows(TemplateConfigurationException.class,
+                () -> renderer.parseRequiredVariables("{\"required\":\"partnerName\"}"));
+    }
+
+    @Test
+    void rejectsNonStringRequiredVariableEntries() {
+        assertThrows(TemplateConfigurationException.class,
+                () -> renderer.parseRequiredVariables("[\"partnerName\",123]"));
+    }
+
+    @Test
+    void rejectsBlankRequiredVariableNames() {
+        assertThrows(TemplateConfigurationException.class,
+                () -> renderer.parseRequiredVariables("[\"partnerName\", \" \"]"));
     }
 }

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Map;
@@ -35,7 +36,9 @@ class TemplateServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new TemplateService(templateRepository, new TemplateRenderer());
+        service = new TemplateService(
+                templateRepository,
+                new TemplateRenderer(new ObjectMapper()));
         serviceLogger = (Logger) LoggerFactory.getLogger(TemplateService.class);
         logAppender = new ListAppender<>();
         logAppender.start();
