@@ -1,7 +1,5 @@
 package com.cmp.ngw.application.service;
 
-import com.cmp.ngw.domain.enums.NotificationStatus;
-import com.cmp.ngw.infrastructure.persistence.entity.NotificationEntity;
 import com.cmp.ngw.infrastructure.persistence.repository.NotificationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

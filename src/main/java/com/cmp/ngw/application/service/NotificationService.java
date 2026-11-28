@@ -1,7 +1,6 @@
 package com.cmp.ngw.application.service;
 
 import com.cmp.ngw.domain.enums.NotificationStatus;
-import com.cmp.ngw.domain.enums.NotificationType;
 import com.cmp.ngw.domain.enums.RecipientType;
 import com.cmp.ngw.domain.exception.NotificationNotFoundException;
 import com.cmp.ngw.domain.exception.NotificationValidationException;
@@ -148,13 +147,12 @@ public class NotificationService {
         }
     }
 
-    @SuppressWarnings("unchecked")
     public Map<String, String> fromJson(String json) {
         try {
             if (json == null || json.isBlank()) {
                 return Map.of();
             }
-            return objectMapper.readValue(json, new TypeReference<>() {});
+            return objectMapper.readValue(json, new TypeReference<Map<String, String>>() {});
         } catch (Exception e) {
             return Map.of();
         }
@@ -190,7 +188,7 @@ public class NotificationService {
         if (!recipients.stream().anyMatch(r -> r.type() == RecipientType.TO)) {
             // CC/BCC-only requests are allowed by mail systems, but CMP
             // business flows always need a primary TO recipient.
-            log.warn("Notification request has no TO recipient; only CC/BCC supplied.");
+            throw new NotificationValidationException("At least one TO recipient is required");
         }
     }
 }

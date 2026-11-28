@@ -15,7 +15,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 
 /**
  * SMTP implementation of {@link EmailProvider} backed by Spring's

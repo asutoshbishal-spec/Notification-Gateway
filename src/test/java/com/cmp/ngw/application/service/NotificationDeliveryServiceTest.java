@@ -5,7 +5,6 @@ import com.cmp.ngw.domain.enums.NotificationStatus;
 import com.cmp.ngw.domain.enums.NotificationType;
 import com.cmp.ngw.domain.enums.RecipientType;
 import com.cmp.ngw.domain.exception.EmailDeliveryException;
-import com.cmp.ngw.domain.exception.MissingTemplateVariablesException;
 import com.cmp.ngw.domain.exception.TemplateNotFoundException;
 import com.cmp.ngw.domain.model.RenderedEmail;
 import com.cmp.ngw.infrastructure.configuration.NgwProperties;

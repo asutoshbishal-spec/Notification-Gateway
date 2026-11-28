@@ -9,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -75,14 +76,13 @@ class NotificationApiIntegrationTest {
                 .andReturn();
         String firstId = JsonPath.read(first.getResponse().getContentAsString(), "$.notificationId");
 
-        MvcResult second = mockMvc.perform(post("/api/v1/notifications/email")
+        mockMvc.perform(post("/api/v1/notifications/email")
                         .header("Idempotency-Key", "dup-key-1")
                         .header("X-Client-Id", "test-client")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(VALID_BODY))
                 .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.notificationId").value(firstId))
-                .andReturn();
+                .andExpect(jsonPath("$.notificationId").value(firstId));
     }
 
     @Test
@@ -144,7 +144,7 @@ class NotificationApiIntegrationTest {
         mockMvc.perform(post("/api/v1/notifications/email")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().is(422))
                 .andExpect(jsonPath("$.details[0]").value("contactName"));
     }
 
@@ -183,5 +183,236 @@ class NotificationApiIntegrationTest {
     void healthEndpointResponds() throws Exception {
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void acceptsUserCreatedNotification() throws Exception {
+        String body = """
+                {
+                  "notificationType": "USER_CREATED",
+                  "recipients": {
+                    "to": ["admin@example.com"],
+                    "cc": [],
+                    "bcc": []
+                  },
+                  "templateData": {
+                    "userName": "Jane Doe",
+                    "userId": "U12345"
+                  },
+                  "referenceId": "USER001"
+                }
+                """;
+        MvcResult result = mockMvc.perform(post("/api/v1/notifications/email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.notificationType").value("USER_CREATED"))
+                .andExpect(jsonPath("$.referenceId").value("USER001"))
+                .andExpect(jsonPath("$.notificationId").exists())
+                .andReturn();
+
+        String notificationId = JsonPath.read(result.getResponse().getContentAsString(), "$.notificationId");
+
+        mockMvc.perform(get("/api/v1/notifications/{id}", notificationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.notificationType").value("USER_CREATED"));
+    }
+
+    @Test
+    void acceptsSimActivationNotification() throws Exception {
+        String body = """
+                {
+                  "notificationType": "SIM_ACTIVATION",
+                  "recipients": {
+                    "to": ["customer@example.com"],
+                    "cc": [],
+                    "bcc": []
+                  },
+                  "templateData": {
+                    "customerName": "John Smith",
+                    "msisdn": "+1234567890",
+                    "activationDate": "2026-11-28"
+                  },
+                  "referenceId": "SIM001"
+                }
+                """;
+        MvcResult result = mockMvc.perform(post("/api/v1/notifications/email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.notificationType").value("SIM_ACTIVATION"))
+                .andExpect(jsonPath("$.referenceId").value("SIM001"))
+                .andExpect(jsonPath("$.notificationId").exists())
+                .andReturn();
+
+        String notificationId = JsonPath.read(result.getResponse().getContentAsString(), "$.notificationId");
+
+        mockMvc.perform(get("/api/v1/notifications/{id}", notificationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.notificationType").value("SIM_ACTIVATION"));
+    }
+
+    @Test
+    void acceptsOrderCompletedNotification() throws Exception {
+        String body = """
+                {
+                  "notificationType": "ORDER_COMPLETED",
+                  "recipients": {
+                    "to": ["customer@example.com"],
+                    "cc": [],
+                    "bcc": []
+                  },
+                  "templateData": {
+                    "customerName": "Alice Johnson",
+                    "orderId": "ORD-12345",
+                    "orderTotal": "99.99"
+                  },
+                  "referenceId": "ORDER001"
+                }
+                """;
+        MvcResult result = mockMvc.perform(post("/api/v1/notifications/email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.notificationType").value("ORDER_COMPLETED"))
+                .andExpect(jsonPath("$.referenceId").value("ORDER001"))
+                .andExpect(jsonPath("$.notificationId").exists())
+                .andReturn();
+
+        String notificationId = JsonPath.read(result.getResponse().getContentAsString(), "$.notificationId");
+
+        mockMvc.perform(get("/api/v1/notifications/{id}", notificationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.notificationType").value("ORDER_COMPLETED"));
+    }
+
+    @Test
+    void acceptsPasswordResetNotification() throws Exception {
+        String body = """
+                {
+                  "notificationType": "PASSWORD_RESET",
+                  "recipients": {
+                    "to": ["user@example.com"],
+                    "cc": [],
+                    "bcc": []
+                  },
+                  "templateData": {
+                    "userName": "Bob Wilson",
+                    "resetToken": "abc123xyz",
+                    "expiryTime": "2026-11-29T12:00:00Z"
+                  },
+                  "referenceId": "RESET001"
+                }
+                """;
+        MvcResult result = mockMvc.perform(post("/api/v1/notifications/email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.notificationType").value("PASSWORD_RESET"))
+                .andExpect(jsonPath("$.referenceId").value("RESET001"))
+                .andExpect(jsonPath("$.notificationId").exists())
+                .andReturn();
+
+        String notificationId = JsonPath.read(result.getResponse().getContentAsString(), "$.notificationId");
+
+        mockMvc.perform(get("/api/v1/notifications/{id}", notificationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.notificationType").value("PASSWORD_RESET"));
+    }
+
+    @Test
+    void bccAddressesMaskedInStatusResponse() throws Exception {
+        String body = """
+                {
+                  "notificationType": "PARTNER_ONBOARDING",
+                  "recipients": {
+                    "to": ["admin@example.com"],
+                    "cc": ["support@example.com"],
+                    "bcc": ["hidden@example.com", "secret@example.com"]
+                  },
+                  "templateData": {
+                    "partnerName": "ABC Telecom",
+                    "contactName": "John",
+                    "partnerId": "PARTNER002"
+                  },
+                  "referenceId": "PARTNER002"
+                }
+                """;
+        MvcResult result = mockMvc.perform(post("/api/v1/notifications/email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.notificationId").exists())
+                .andReturn();
+
+        String notificationId = JsonPath.read(result.getResponse().getContentAsString(), "$.notificationId");
+
+        mockMvc.perform(get("/api/v1/notifications/{id}", notificationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipients.length()").value(4))
+                .andExpect(jsonPath("$.recipients[?(@.type == 'TO')].emailAddress").value("admin@example.com"))
+                .andExpect(jsonPath("$.recipients[?(@.type == 'CC')].emailAddress").value("support@example.com"))
+                .andExpect(jsonPath("$.recipients[?(@.type == 'BCC')].emailAddress").value(containsInAnyOrder("***", "***")));
+    }
+
+    @Test
+    void rejectsCcOnlyRequest() throws Exception {
+        String body = """
+                {
+                  "notificationType": "USER_CREATED",
+                  "recipients": {
+                    "to": [],
+                    "cc": ["admin@example.com"],
+                    "bcc": []
+                  },
+                  "templateData": {"userName": "Jane", "userId": "U1"}
+                }
+                """;
+        mockMvc.perform(post("/api/v1/notifications/email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value("At least one TO recipient is required"));
+    }
+
+    @Test
+    void rejectsBccOnlyRequest() throws Exception {
+        String body = """
+                {
+                  "notificationType": "USER_CREATED",
+                  "recipients": {
+                    "to": [],
+                    "cc": [],
+                    "bcc": ["admin@example.com"]
+                  },
+                  "templateData": {"userName": "Jane", "userId": "U1"}
+                }
+                """;
+        mockMvc.perform(post("/api/v1/notifications/email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value("At least one TO recipient is required"));
+    }
+
+    @Test
+    void returns400ForMalformedJson() throws Exception {
+        String malformedJson = "{ invalid json }";
+        mockMvc.perform(post("/api/v1/notifications/email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(malformedJson))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value("Malformed JSON request body"));
     }
 }

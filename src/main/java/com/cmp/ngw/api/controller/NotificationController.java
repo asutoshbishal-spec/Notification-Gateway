@@ -6,7 +6,6 @@ import com.cmp.ngw.api.dto.Dtos.Headers;
 import com.cmp.ngw.api.dto.Dtos.NotificationAcceptedResponse;
 import com.cmp.ngw.api.dto.Dtos.NotificationStatusResponse;
 import com.cmp.ngw.api.dto.Dtos.RecipientView;
-import com.cmp.ngw.api.dto.Dtos.RecipientsDto;
 import com.cmp.ngw.application.dispatcher.NotificationDispatcher;
 import com.cmp.ngw.application.service.NotificationService;
 import com.cmp.ngw.domain.enums.NotificationType;

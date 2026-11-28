@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -35,6 +36,14 @@ public class GlobalExceptionHandler {
                 400, "Bad Request", "Request validation failed", request.getRequestURI(), details));
     }
 
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiError> handleMalformedJson(HttpMessageNotReadableException ex,
+                                                         HttpServletRequest request) {
+        log.warn("Malformed JSON request for path: {}", request.getRequestURI());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiError.of(
+                400, "Bad Request", "Malformed JSON request body", request.getRequestURI()));
+    }
+
     @ExceptionHandler(NotificationValidationException.class)
     public ResponseEntity<ApiError> handleNotificationValidation(NotificationValidationException ex,
                                                                  HttpServletRequest request) {
@@ -55,7 +64,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleMissingVariables(MissingTemplateVariablesException ex,
                                                            HttpServletRequest request) {
         log.warn("Missing template variables: {}", ex.getMissingVariables());
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(ApiError.of(
+        return ResponseEntity.status(HttpStatus.valueOf(422)).body(ApiError.of(
                 422, "Unprocessable Entity", ex.getMessage(), request.getRequestURI(),
                 ex.getMissingVariables()));
     }
