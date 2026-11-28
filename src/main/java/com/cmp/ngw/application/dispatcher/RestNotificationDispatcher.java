@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
  * same NotificationService - keeping notification processing decoupled
  * from the inbound transport.
  */
-@Component
+@Component("restNotificationDispatcher")
 public class RestNotificationDispatcher implements NotificationDispatcher {
 
     private static final Logger log = LoggerFactory.getLogger(RestNotificationDispatcher.class);
