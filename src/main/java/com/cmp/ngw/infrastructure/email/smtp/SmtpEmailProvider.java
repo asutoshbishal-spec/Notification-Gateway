@@ -18,8 +18,10 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * SMTP implementation of {@link EmailProvider} backed by Spring's
- * JavaMailSender. All connection settings (host, port, auth, STARTTLS,
- * timeouts) are externalized via NGW_SMTP_* environment variables.
+ * JavaMailSender. Connection settings (host, port, auth, STARTTLS,
+ * timeouts) are configured via spring.mail.* properties bound from
+ * NGW_SMTP_* environment variables. The sender address is configured
+ * via ngw.smtp.from bound from NGW_SMTP_FROM.
  *
  * This provider never fakes success: a notification is only considered
  * delivered when the SMTP server accepts the message.
@@ -39,7 +41,14 @@ public class SmtpEmailProvider implements EmailProvider {
 
     @Override
     public boolean isConfigured() {
-        return StringUtils.hasText(properties.getSmtp().getHost());
+        boolean hasHost = StringUtils.hasText(mailSender.getHost());
+        boolean hasFrom = StringUtils.hasText(properties.getSmtp().getFrom());
+        boolean authEnabled = "true".equalsIgnoreCase(mailSender.getJavaMailProperties()
+                .getProperty("mail.smtp.auth"));
+        boolean hasAuth = !authEnabled ||
+                (StringUtils.hasText(mailSender.getUsername()) &&
+                 StringUtils.hasText(mailSender.getPassword()));
+        return hasHost && hasFrom && hasAuth;
     }
 
     @Override
@@ -52,6 +61,7 @@ public class SmtpEmailProvider implements EmailProvider {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true,
                     StandardCharsets.UTF_8.name());
+            helper.setFrom(properties.getSmtp().getFrom());
             helper.setSubject(email.subject());
             helper.setText(email.htmlBody(), true);
             helper.setTo(email.to().toArray(String[]::new));
@@ -83,7 +93,7 @@ public class SmtpEmailProvider implements EmailProvider {
         try {
             mailSender.testConnection();
             log.info("SMTP connectivity check succeeded for host {}:{}",
-                    properties.getSmtp().getHost(), properties.getSmtp().getPort());
+                    mailSender.getHost(), mailSender.getPort());
             return true;
         } catch (MailException | MessagingException e) {
             log.warn("SMTP connectivity check failed: {}", sanitize(e.getMessage()));

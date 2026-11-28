@@ -40,38 +40,11 @@ public class NgwProperties {
     }
 
     public static class Smtp {
-        private String host = "";
-        private int port = 587;
-        private String username = "";
-        private String password = "";
-        private boolean auth;
-        private boolean starttls;
-        private boolean ssl;
-        private long connectTimeoutMs = 10000;
-        private long readTimeoutMs = 10000;
-        private long writeTimeoutMs = 10000;
+        private String from = "";
         private final ConnectivityCheck connectivityCheck = new ConnectivityCheck();
 
-        public String getHost() { return host; }
-        public void setHost(String host) { this.host = host; }
-        public int getPort() { return port; }
-        public void setPort(int port) { this.port = port; }
-        public String getUsername() { return username; }
-        public void setUsername(String username) { this.username = username; }
-        public String getPassword() { return password; }
-        public void setPassword(String password) { this.password = password; }
-        public boolean isAuth() { return auth; }
-        public void setAuth(boolean auth) { this.auth = auth; }
-        public boolean isStarttls() { return starttls; }
-        public void setStarttls(boolean starttls) { this.starttls = starttls; }
-        public boolean isSsl() { return ssl; }
-        public void setSsl(boolean ssl) { this.ssl = ssl; }
-        public long getConnectTimeoutMs() { return connectTimeoutMs; }
-        public void setConnectTimeoutMs(long connectTimeoutMs) { this.connectTimeoutMs = connectTimeoutMs; }
-        public long getReadTimeoutMs() { return readTimeoutMs; }
-        public void setReadTimeoutMs(long readTimeoutMs) { this.readTimeoutMs = readTimeoutMs; }
-        public long getWriteTimeoutMs() { return writeTimeoutMs; }
-        public void setWriteTimeoutMs(long writeTimeoutMs) { this.writeTimeoutMs = writeTimeoutMs; }
+        public String getFrom() { return from; }
+        public void setFrom(String from) { this.from = from; }
         public ConnectivityCheck getConnectivityCheck() { return connectivityCheck; }
 
         public static class ConnectivityCheck {

@@ -50,18 +50,9 @@ ngw:
     recovery-delay-ms: ${NGW_RECOVERY_DELAY_MS:60000}
 
   smtp:
-    # All SMTP settings come from the environment. No credentials are
-    # hardcoded anywhere in this project.
-    host: ${NGW_SMTP_HOST:}
-    port: ${NGW_SMTP_PORT:587}
-    username: ${NGW_SMTP_USERNAME:}
-    password: ${NGW_SMTP_PASSWORD:}
-    auth: ${NGW_SMTP_AUTH:false}
-    starttls: ${NGW_SMTP_STARTTLS:false}
-    ssl: ${NGW_SMTP_SSL:false}
-    connect-timeout-ms: ${NGW_SMTP_CONNECT_TIMEOUT:10000}
-    read-timeout-ms: ${NGW_SMTP_READ_TIMEOUT:10000}
-    write-timeout-ms: ${NGW_SMTP_WRITE_TIMEOUT:10000}
+    # Sender address for outgoing emails. SMTP connection settings are
+    # configured via spring.mail.* properties bound from NGW_SMTP_* env vars.
+    from: ${NGW_SMTP_FROM:}
     connectivity-check:
       enabled: ${NGW_SMTP_CONNECTIVITY_CHECK:false}
 
