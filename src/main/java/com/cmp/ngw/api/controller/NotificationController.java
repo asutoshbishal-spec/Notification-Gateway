@@ -183,7 +183,19 @@ public class NotificationController {
                 entity.getRequestTimestamp(),
                 entity.getSentTimestamp(),
                 entity.getNextAttemptAt(),
-                entity.getFailureReason(),
+                getSafeFailureReason(entity.getStatus(), entity.getFailureReason()),
                 views);
+    }
+
+    private String getSafeFailureReason(com.cmp.ngw.domain.enums.NotificationStatus status, String internalFailureReason) {
+        if (internalFailureReason == null) {
+            return null;
+        }
+        return switch (status) {
+            case PENDING -> "A delivery attempt failed. Another attempt is scheduled.";
+            case PROCESSING -> "A previous delivery attempt failed. Another attempt is in progress.";
+            case FAILED -> "Notification delivery failed. Please contact support and provide the notification ID.";
+            case SENT -> null;
+        };
     }
 }

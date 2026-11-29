@@ -1,5 +1,8 @@
 package com.cmp.ngw.api;
 
+import com.cmp.ngw.domain.enums.NotificationStatus;
+import com.cmp.ngw.infrastructure.persistence.entity.NotificationEntity;
+import com.cmp.ngw.infrastructure.persistence.repository.NotificationRepository;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,8 +11,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -26,6 +33,9 @@ class NotificationApiIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private NotificationRepository notificationRepository;
 
     private static final String VALID_BODY = """
             {
@@ -414,5 +424,236 @@ class NotificationApiIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Bad Request"))
                 .andExpect(jsonPath("$.message").value("Malformed JSON request body"));
+    }
+
+    @Test
+    @Transactional
+    void pendingFailureReturnsGenericMessage() throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/notifications/email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
+                .andExpect(status().isAccepted())
+                .andReturn();
+        String notificationId = JsonPath.read(result.getResponse().getContentAsString(), "$.notificationId");
+
+        NotificationEntity entity = notificationRepository.findByNotificationId(UUID.fromString(notificationId)).orElseThrow();
+        entity.setStatus(NotificationStatus.PENDING);
+        entity.setAttemptCount(1);
+        entity.setFailureReason("SMTP error: 550 5.7.1 Unable to relay");
+        notificationRepository.save(entity);
+
+        mockMvc.perform(get("/api/v1/notifications/{id}", notificationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.failureReason").value("A delivery attempt failed. Another attempt is scheduled."))
+                .andExpect(jsonPath("$.status").value("PENDING"));
+    }
+
+    @Test
+    @Transactional
+    void processingFailureReturnsGenericMessage() throws Exception {
+        String body = """
+                {
+                  "notificationType": "USER_CREATED",
+                  "recipients": {
+                    "to": ["admin@example.com"],
+                    "cc": [],
+                    "bcc": []
+                  },
+                  "templateData": {
+                    "userName": "Jane",
+                    "userId": "U1"
+                  },
+                  "referenceId": "PROC001"
+                }
+                """;
+        MvcResult result = mockMvc.perform(post("/api/v1/notifications/email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isAccepted())
+                .andReturn();
+        String notificationId = JsonPath.read(result.getResponse().getContentAsString(), "$.notificationId");
+
+        NotificationEntity entity = notificationRepository.findByNotificationId(UUID.fromString(notificationId)).orElseThrow();
+        entity.setStatus(NotificationStatus.PROCESSING);
+        entity.setAttemptCount(2);
+        entity.setFailureReason("Connection timeout: smtp.example.com:587");
+        notificationRepository.save(entity);
+
+        mockMvc.perform(get("/api/v1/notifications/{id}", notificationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.failureReason").value("A previous delivery attempt failed. Another attempt is in progress."))
+                .andExpect(jsonPath("$.status").value("PROCESSING"));
+    }
+
+    @Test
+    @Transactional
+    void failedStatusReturnsGenericMessage() throws Exception {
+        String body = """
+                {
+                  "notificationType": "ORDER_COMPLETED",
+                  "recipients": {
+                    "to": ["customer@example.com"],
+                    "cc": [],
+                    "bcc": []
+                  },
+                  "templateData": {
+                    "customerName": "Alice",
+                    "orderId": "ORD-123",
+                    "orderTotal": "99.99"
+                  },
+                  "referenceId": "FAIL001"
+                }
+                """;
+        MvcResult result = mockMvc.perform(post("/api/v1/notifications/email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isAccepted())
+                .andReturn();
+        String notificationId = JsonPath.read(result.getResponse().getContentAsString(), "$.notificationId");
+
+        NotificationEntity entity = notificationRepository.findByNotificationId(UUID.fromString(notificationId)).orElseThrow();
+        entity.setStatus(NotificationStatus.FAILED);
+        entity.setAttemptCount(3);
+        entity.setFailureReason("javax.mail.AuthenticationFailedException: Invalid credentials");
+        notificationRepository.save(entity);
+
+        mockMvc.perform(get("/api/v1/notifications/{id}", notificationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.failureReason").value("Notification delivery failed. Please contact support and provide the notification ID."))
+                .andExpect(jsonPath("$.status").value("FAILED"));
+    }
+
+    @Test
+    @Transactional
+    void sentStatusReturnsNullFailureReason() throws Exception {
+        String body = """
+                {
+                  "notificationType": "SIM_ACTIVATION",
+                  "recipients": {
+                    "to": ["customer@example.com"],
+                    "cc": [],
+                    "bcc": []
+                  },
+                  "templateData": {
+                    "customerName": "John",
+                    "msisdn": "+1234567890",
+                    "activationDate": "2026-11-28"
+                  },
+                  "referenceId": "SENT001"
+                }
+                """;
+        MvcResult result = mockMvc.perform(post("/api/v1/notifications/email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isAccepted())
+                .andReturn();
+        String notificationId = JsonPath.read(result.getResponse().getContentAsString(), "$.notificationId");
+
+        NotificationEntity entity = notificationRepository.findByNotificationId(UUID.fromString(notificationId)).orElseThrow();
+        entity.setStatus(NotificationStatus.SENT);
+        entity.setAttemptCount(1);
+        entity.setSentTimestamp(java.time.Instant.now());
+        entity.setFailureReason("Unexpected internal failure detail");
+        notificationRepository.save(entity);
+
+        mockMvc.perform(get("/api/v1/notifications/{id}", notificationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.failureReason").value(nullValue()))
+                .andExpect(jsonPath("$.status").value("SENT"));
+    }
+
+    @Test
+    @Transactional
+    void notificationWithoutFailureReasonReturnsNull() throws Exception {
+        String body = """
+                {
+                  "notificationType": "PASSWORD_RESET",
+                  "recipients": {
+                    "to": ["user@example.com"],
+                    "cc": [],
+                    "bcc": []
+                  },
+                  "templateData": {
+                    "userName": "Bob",
+                    "resetToken": "abc123",
+                    "expiryTime": "2026-11-29T12:00:00Z"
+                  },
+                  "referenceId": "NULL001"
+                }
+                """;
+        MvcResult result = mockMvc.perform(post("/api/v1/notifications/email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isAccepted())
+                .andReturn();
+        String notificationId = JsonPath.read(result.getResponse().getContentAsString(), "$.notificationId");
+
+        NotificationEntity entity = notificationRepository.findByNotificationId(UUID.fromString(notificationId)).orElseThrow();
+        entity.setStatus(NotificationStatus.PENDING);
+        entity.setAttemptCount(0);
+        entity.setFailureReason(null);
+        notificationRepository.save(entity);
+
+        mockMvc.perform(get("/api/v1/notifications/{id}", notificationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.failureReason").value(nullValue()))
+                .andExpect(jsonPath("$.status").value("PENDING"));
+    }
+
+    @Test
+    @Transactional
+    void internalSmtpDetailsNotExposed() throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/notifications/email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
+                .andExpect(status().isAccepted())
+                .andReturn();
+        String notificationId = JsonPath.read(result.getResponse().getContentAsString(), "$.notificationId");
+
+        NotificationEntity entity = notificationRepository.findByNotificationId(UUID.fromString(notificationId)).orElseThrow();
+        entity.setStatus(NotificationStatus.FAILED);
+        entity.setAttemptCount(3);
+        entity.setFailureReason("SMTP server response: 550 5.7.1 <user@domain.com>: Recipient address rejected: Access denied. Database error: Connection refused. Password: secret123");
+        notificationRepository.save(entity);
+
+        mockMvc.perform(get("/api/v1/notifications/{id}", notificationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.failureReason").value("Notification delivery failed. Please contact support and provide the notification ID."));
+    }
+
+    @Test
+    @Transactional
+    void exceptionStackTraceNotExposed() throws Exception {
+        String body = """
+                {
+                  "notificationType": "USER_CREATED",
+                  "recipients": {
+                    "to": ["admin@example.com"],
+                    "cc": [],
+                    "bcc": []
+                  },
+                  "templateData": {
+                    "userName": "Jane",
+                    "userId": "U1"
+                  },
+                  "referenceId": "EXCP001"
+                }
+                """;
+        MvcResult result = mockMvc.perform(post("/api/v1/notifications/email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isAccepted())
+                .andReturn();
+        String notificationId = JsonPath.read(result.getResponse().getContentAsString(), "$.notificationId");
+
+        NotificationEntity entity = notificationRepository.findByNotificationId(UUID.fromString(notificationId)).orElseThrow();
+        entity.setStatus(NotificationStatus.FAILED);
+        entity.setAttemptCount(1);
+        entity.setFailureReason("java.sql.SQLException: Access denied for user 'admin'@'localhost' at com.cmp.ngw.email.SmtpSender.send(SmtpSender.java:45)");
+        notificationRepository.save(entity);
+
+        mockMvc.perform(get("/api/v1/notifications/{id}", notificationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.failureReason").value("Notification delivery failed. Please contact support and provide the notification ID."));
     }
 }
