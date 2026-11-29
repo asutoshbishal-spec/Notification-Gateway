@@ -27,6 +27,7 @@ public final class Dtos {
             @Valid
             RecipientsDto recipients,
 
+            @Size(max = 50, message = "templateData must have at most 50 entries")
             Map<String, String> templateData,
 
             @Size(max = 128)
