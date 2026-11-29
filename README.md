@@ -97,6 +97,10 @@ The default profile is `local`, which uses an in-memory H2 database.
 
 Configure a local MySQL database and provide its credentials through environment variables.
 
+The local MySQL profile uses:
+- Port: `3307`
+- Database: `notification_gateway`
+
 PowerShell:
 
 ```powershell
@@ -146,9 +150,15 @@ Database settings are externalized through:
 - `NGW_DB_PASSWORD`
 - `NGW_DB_DRIVER`
 
-Flyway manages database migrations. H2 and MySQL use their respective migration locations.
+Flyway manages database migrations. Migration locations by profile:
 
-The production database has not yet been approved.
+- Local profile: `classpath:db/migration` (H2)
+- MySQL and CI MySQL profiles: `classpath:db/migration-mysql`
+- Production currently enables Flyway without an explicit location, so Flyway uses its default `classpath:db/migration`
+
+The module owner has confirmed that production uses MySQL. Production configuration must use the MySQL migration set (`classpath:db/migration-mysql`). The exact production MySQL version and deployment configuration still need verification before deployment.
+
+Production database vendor (MySQL) is confirmed. The exact production MySQL version, connection details, and deployment configuration are still pending verification.
 
 ### SMTP configuration
 
@@ -161,10 +171,10 @@ Relevant settings include:
 - `NGW_SMTP_USERNAME`
 - `NGW_SMTP_PASSWORD`
 - `NGW_SMTP_AUTH`
-- `NGW_SMTP_STARTTLS_ENABLE`
-- `NGW_SMTP_SSL_ENABLE`
-- `NGW_SMTP_CONNECTION_TIMEOUT`
-- `NGW_SMTP_TIMEOUT`
+- `NGW_SMTP_STARTTLS`
+- `NGW_SMTP_SSL`
+- `NGW_SMTP_CONNECT_TIMEOUT`
+- `NGW_SMTP_READ_TIMEOUT`
 - `NGW_SMTP_WRITE_TIMEOUT`
 - `NGW_SMTP_FROM`
 
@@ -185,9 +195,9 @@ Important settings:
 | `NGW_WORKER_ENABLED` | `false` |
 | `NGW_WORKER_FIXED_DELAY_MS` | `15000` |
 | `NGW_WORKER_BATCH_SIZE` | `10` |
-| `NGW_WORKER_MAX_ATTEMPTS` | `3` |
-| `NGW_WORKER_BACKOFF_BASE_MS` | `2000` |
-| `NGW_WORKER_BACKOFF_MAX_MS` | `300000` |
+| `NGW_MAX_ATTEMPTS` | `3` |
+| `NGW_BACKOFF_BASE_MS` | `2000` |
+| `NGW_BACKOFF_MAX_MS` | `300000` |
 | `NGW_SMTP_CONNECTIVITY_CHECK` | `false` |
 
 Do not enable the worker against a database containing existing pending notifications until the SMTP configuration and pending queue have been reviewed. Use an isolated test environment for controlled delivery verification.
