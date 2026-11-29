@@ -1,8 +1,10 @@
 # Production profile.
 #
 # IMPORTANT - PENDING ITEMS:
-#  * CMP production database has NOT been confirmed. Externalize
-#    spring.datasource.* via environment variables / secrets manager.
+#  * Production database vendor (MySQL) is confirmed. The exact production
+#    MySQL version, connection details, and deployment configuration are
+#    still pending verification. Externalize spring.datasource.* via
+#    environment variables / secrets manager.
 #  * Service-to-service authentication standard for CMP -> NGW is
 #    pending approval by the CMP security owner. No security
 #    configuration is implemented yet.
@@ -21,6 +23,7 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
+    locations: classpath:db/migration-mysql
 
 ngw:
   worker:
