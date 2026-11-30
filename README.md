@@ -26,49 +26,57 @@ Supported notification types:
 - Asynchronous database-backed delivery worker
 - Stale `PROCESSING` notification recovery
 - Correlation ID support (`X-Request-Id`)
+- 1 MiB JSON request-body limit enforced before controller processing (HTTP 413)
 - Swagger/OpenAPI documentation and health endpoint
 
 ## Architecture
 
-```text
-REST API
-   |
-   v
-NotificationDispatcher (interface)
-   |
-   v
-RestNotificationDispatcher
-   |
-   v
-Notification Application Services
-   |
-   +------> TemplateService / TemplateRenderer
-   |
-   +------> Notification Repository
-   |
-   v
-Notification Worker
-   |
-   v
-NotificationDeliveryService
-   |
-   v
-EmailProvider (interface)
-   |
-   v
-SmtpEmailProvider
-   |
-   v
-SMTP Server
+```mermaid
+flowchart TD
+    subgraph CMP["CMP platform"]
+        MOD["Business modules<br/>(REST clients)"]
+    end
+
+    subgraph NGW["Notification Gateway (NGW)"]
+        API["REST API<br/>NotificationController"]
+        VAL["Request validation<br/>DTO constraints + RequestSizeLimitFilter"]
+        DISP["NotificationDispatcher<br/>(REST implementation)"]
+        NSVC["NotificationService"]
+        TSVC["TemplateService /<br/>TemplateRenderer"]
+        DB[("Database<br/>notifications, recipients,<br/>email templates,<br/>notification_attempts")]
+        RUN["NotificationWorker.run()<br/>delivery schedule"]
+        REC["NotificationWorker.recover()<br/>stale-recovery schedule"]
+        DELIV["NotificationDeliveryService<br/>(claim -> send -> complete)"]
+        EPORT["EmailProvider port"]
+        SMTPAD["SmtpEmailProvider"]
+        KAFKA["Kafka dispatcher<br/>(planned - not implemented)"]
+    end
+
+    SMTP["SMTP server<br/>(external, config pending)"]
+
+    MOD -->|"POST /api/v1/notifications/email"| API
+    API --> VAL
+    VAL --> DISP
+    DISP --> NSVC
+    NSVC --> TSVC
+    NSVC -->|"persist PENDING notification<br/>+ recipients"| DB
+    TSVC -->|"resolve latest active template"| DB
+    RUN -->|"scheduled delivery poll"| DELIV
+    REC -->|"scheduled stale recovery"| DELIV
+    DELIV <-->|"claim, read and completion updates"| DB
+    DELIV --> EPORT
+    EPORT --> SMTPAD
+    SMTPAD --> SMTP
+    KAFKA -.->|"future transport"| NSVC
 ```
 
 - `api` - controllers, DTOs, validation and exception handling
 - `application` - notification services, dispatcher contract and provider ports
 - `domain` - enums, exceptions and domain models
-- `infrastructure` - JPA entities, repositories, SMTP provider and configuration
+- `infrastructure` - JPA entities, repositories, SMTP provider, request-size/correlation filter, connectivity probe and configuration
 - `worker` - scheduled delivery worker and stale-processing recovery
 
-The current dispatcher implementation is REST-based. Kafka integration is not implemented.
+The current dispatcher implementation is REST-based. Kafka integration is not implemented; the dashed link shows only the planned future transport and does not imply Kafka is active or required.
 
 ## Technology stack
 
@@ -126,7 +134,7 @@ Do not commit database credentials or other secrets.
 
 ## Configuration
 
-See `.env.example` for the available `NGW_*` configuration variables.
+See `.env.example` for the available `NGW_*` configuration variables. The server port is configurable via `NGW_SERVER_PORT` (default `8080`).
 
 Profiles:
 
@@ -150,15 +158,14 @@ Database settings are externalized through:
 - `NGW_DB_PASSWORD`
 - `NGW_DB_DRIVER`
 
-Flyway manages database migrations. Migration locations by profile:
+Flyway manages database migrations. Two migration sets exist:
 
-- Local profile: `classpath:db/migration` (H2)
-- MySQL and CI MySQL profiles: `classpath:db/migration-mysql`
-- Production currently enables Flyway without an explicit location, so Flyway uses its default `classpath:db/migration`
+- `classpath:db/migration` - H2 schema used by the `local` profile (lowercase table and column names)
+- `classpath:db/migration-mysql` - MySQL schema used by the `mysql`, `ci-mysql` and `prod` profiles
 
-The module owner has confirmed that production uses MySQL. Production configuration must use the MySQL migration set (`classpath:db/migration-mysql`). The exact production MySQL version and deployment configuration still need verification before deployment.
+The MySQL set contains an additional migration, `V4__uppercase_table_and_column_names.sql`, which renames all business tables and columns to uppercase while preserving data, indexes, primary keys and foreign keys. The H2 and MySQL schemas therefore intentionally differ in naming conventions; this is a known divergence between the local development schema and the MySQL migration set.
 
-Production database vendor (MySQL) is confirmed. The exact production MySQL version, connection details, and deployment configuration are still pending verification.
+Production uses MySQL, and `application-prod.yml` explicitly sets `spring.flyway.locations: classpath:db/migration-mysql`. The exact production MySQL version, connection details, and deployment configuration are still pending verification.
 
 ### SMTP configuration
 
@@ -180,6 +187,10 @@ Relevant settings include:
 
 The sender address is configured through `NGW_SMTP_FROM`.
 
+SMTP connection settings are bound through `spring.mail.*` from the same `NGW_SMTP_*` variables listed above.
+
+Real SMTP connectivity and actual email delivery have not yet been verified. No approved SMTP settings are configured, the delivery worker and connectivity probe are disabled by default, and accepted notifications remain `PENDING` until SMTP is configured and delivery processing is safely enabled.
+
 The actual SMTP hostname, port, TLS requirements, authentication method and approved sender must be confirmed by the module owner or administrator. Do not assume a generic Gmail SMTP configuration is authorized for company use.
 
 Never commit SMTP credentials or store secrets in source control. Use the organization's approved secret-management process.
@@ -198,11 +209,22 @@ Important settings:
 | `NGW_MAX_ATTEMPTS` | `3` |
 | `NGW_BACKOFF_BASE_MS` | `2000` |
 | `NGW_BACKOFF_MAX_MS` | `300000` |
+| `NGW_STALE_PROCESSING_THRESHOLD_MS` | `300000` |
+| `NGW_RECOVERY_DELAY_MS` | `60000` |
 | `NGW_SMTP_CONNECTIVITY_CHECK` | `false` |
 
 Do not enable the worker against a database containing existing pending notifications until the SMTP configuration and pending queue have been reviewed. Use an isolated test environment for controlled delivery verification.
 
 ## API examples
+
+### Request handling and validation limits
+
+- JSON request bodies are limited to **1 MiB** (1,048,576 bytes). Larger bodies are rejected with `413 Payload Too Large` before controller processing; the limit applies to both `Content-Length` requests and chunked transfer encoding, and only to JSON content types.
+- Correlation IDs: an inbound `X-Request-Id` header is honored, or a UUID is generated when absent. The ID is placed in the MDC (`requestId`) for the duration of the request and echoed back on the `X-Request-Id` response header; it is removed from the MDC when the request completes, including rejected requests.
+- `templateData`: at most **50 entries**.
+- Each recipient list (`to`, `cc`, `bcc`): at most **50 addresses**.
+- `referenceId`: at most **128 characters**.
+- At least one `TO` recipient is required; CC/BCC-only requests are rejected.
 
 ### Submit notification - `POST /api/v1/notifications/email`
 
@@ -266,8 +288,9 @@ BCC addresses are masked in notification status API responses.
 
 | Status | Meaning |
 |---|---|
-| `400` | Bean validation, malformed JSON or business validation failure |
+| `400` | Bean validation, malformed JSON, request-parameter type mismatch or business validation failure |
 | `404` | Unknown notification ID or no active template for the notification type |
+| `413` | JSON request body exceeds the 1 MiB limit |
 | `422` | Missing mandatory template variables; `details` lists missing variables |
 | `502` | Email provider failure when surfaced synchronously |
 | `500` | Unexpected server error |
@@ -276,11 +299,20 @@ BCC addresses are masked in notification status API responses.
 See `postman/NGW.postman_collection.json` for an importable collection covering successful requests, invalid email addresses, missing template variables and notification lookups.
 ## Status lifecycle
 
-```text
-PENDING -> PROCESSING -> SENT
-                    -> PENDING (retry scheduled)
-                    -> FAILED
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: notification persisted
+    PENDING --> PROCESSING: worker claim (guarded update + fencing token)
+    PROCESSING --> SENT: provider accepted the email
+    PROCESSING --> PENDING: retryable delivery failure, attempts remain (backoff)
+    PROCESSING --> FAILED: permanent failure or attempts exhausted
+    PROCESSING --> PENDING: stale-processing recovery, attempts remain (immediate requeue)
+    PROCESSING --> FAILED: stale-processing recovery, attempts exhausted
+    SENT --> [*]
+    FAILED --> [*]
 ```
+
+The two `PROCESSING -> PENDING` transitions have different causes: ordinary delivery retry (scheduled with exponential backoff) versus stale-processing recovery (requeued immediately). `FAILED` and `SENT` are terminal - there is no `FAILED -> PENDING` transition in the implementation.
 
 - The worker claims pending rows using a guarded database update to prevent multiple workers from processing the same notification simultaneously.
 - Email preparation and provider delivery happen outside the database transaction used for claiming and completing work.
@@ -289,7 +321,89 @@ PENDING -> PROCESSING -> SENT
 - Permanent template or rendering failures are not retried.
 - After the configured maximum attempts, the notification becomes `FAILED`.
 - Every delivery attempt is recorded in `notification_attempts`.
-- Stale `PROCESSING` notifications are recovered by the recovery process.
+- Stale `PROCESSING` notifications are recovered by a separate scheduled recovery process; this is distinct from ordinary delivery retry.
+
+### Delivery pipeline
+
+The delivery worker is disabled by default (`ngw.worker.enabled=false`) and must be enabled explicitly per environment. `NotificationWorker` runs two independent schedules:
+
+- `run()` - every `ngw.worker.fixed-delay-ms` (default `15000` ms), claims and delivers a batch of due `PENDING` notifications (`ngw.worker.batch-size`, default `10`).
+- `recover()` - every `ngw.worker.recovery-delay-ms` (default `60000` ms), reclaims `PROCESSING` notifications whose `processing_started_at` is older than `ngw.worker.stale-processing-threshold-ms` (default `300000` ms).
+
+Each delivery runs in three phases:
+
+1. **Claim** - `NotificationClaimService.claim()` atomically transitions `PENDING -> PROCESSING` in its own transaction (`REQUIRES_NEW`), stamps `processing_started_at` and writes a fresh `processing_token` fencing token (added by migration `V3`). The guarded update ensures only one worker can claim a notification.
+2. **Prepare and send** - template rendering and `EmailProvider.send()` run outside any database transaction. The notification's pinned `template_id` is used, so it keeps rendering with the template version resolved at submission time even after newer template versions are published.
+3. **Complete** - `NotificationCompletionService.complete()` re-reads the row under a pessimistic write lock, verifies the fencing token still matches and the row is still `PROCESSING`, increments `attempt_count` exactly once, records a `notification_attempts` row and applies the status transition. If the fence was lost (for example, the row was reclaimed by recovery), the stale completion is discarded.
+
+Template selection: at submission time `TemplateService.resolveTemplate()` picks the latest active template version for the notification type; the resolved `template_id` is stored on the notification and reused at delivery time.
+
+### Delivery sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant CMP as CMP business module
+    participant API as REST API (NotificationController)
+    participant DSP as NotificationDispatcher (REST)
+    participant SVC as NotificationService / TemplateService
+    participant DB as Database
+    participant W as NotificationWorker.run()
+    participant D as NotificationDeliveryService
+    participant P as EmailProvider / SmtpEmailProvider
+    participant SMTP as SMTP server
+
+    CMP->>API: POST /api/v1/notifications/email
+    API->>API: validate request (DTO constraints, 1 MiB body limit)
+    API->>DSP: dispatch(request)
+    DSP->>SVC: submit(request)
+    SVC->>SVC: resolveTemplate() - latest active version, validateVariables()
+    SVC->>DB: persist notification (PENDING, pinned template_id) + recipients
+    API-->>CMP: 202 Accepted (notificationId, status PENDING)
+
+    Note over W,SMTP: Delivery worker cycle (every ngw.worker.fixed-delay-ms)
+    W->>D: processPendingBatch()
+    D->>DB: findDuePending(now, batchSize)
+    loop each due notification
+        D->>DB: claim(): guarded UPDATE PENDING -> PROCESSING<br/>stamps processing_started_at + processing_token
+        alt claim lost (already claimed)
+            DB-->>D: 0 rows updated - skip
+        else claimed
+            D->>DB: load notification + recipients (no transaction held)
+            D->>D: render pinned template
+            D->>P: send(email)
+            alt send accepted
+                P->>SMTP: deliver message
+                SMTP-->>P: accepted
+                D->>DB: complete(SUCCESS): lock row, verify token,<br/>attempt_count + 1, record attempt, status SENT
+            else retryable provider failure
+                D->>DB: complete(RETRYABLE): status PENDING,<br/>next_attempt_at = now + backoff<br/>(FAILED when attempts exhausted)
+            else permanent failure
+                D->>DB: complete(PERMANENT): status FAILED,<br/>record attempt
+            end
+        end
+    end
+```
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant W as NotificationWorker.recover()
+    participant D as NotificationDeliveryService
+    participant DB as Database
+
+    Note over W,DB: Stale-processing recovery (every ngw.worker.recovery-delay-ms)
+    W->>D: recoverStaleProcessing()
+    D->>DB: findStaleProcessing(cutoff, batchSize)<br/>PROCESSING rows older than stale-processing-threshold-ms
+    loop each stale notification
+        D->>DB: claimForRecovery(): guarded UPDATE on PROCESSING rows<br/>older than cutoff - refreshes token, status stays PROCESSING
+        alt recovery claim lost
+            DB-->>D: 0 rows updated - skip
+        else reclaimed
+            D->>DB: complete(RECOVERED): lock row, verify token,<br/>attempt_count + 1, record attempt,<br/>status PENDING (immediate requeue) or FAILED if exhausted
+        end
+    end
+```
 
 ### Retry calculation
 
@@ -309,7 +423,7 @@ With these defaults:
 - After attempt 2: retry after 4 seconds.
 - After attempt 3: mark the notification `FAILED`.
 
-Recovery of stale processing records increments the attempt count and requeues immediately when attempts remain.
+Recovery of stale processing records is a separate path from ordinary delivery retry: it increments the attempt count and requeues the notification immediately (`next_attempt_at = now`) when attempts remain, or marks it `FAILED` once `attempt_count` reaches `NGW_MAX_ATTEMPTS`. The attempt count is incremented exactly once per completion and never exceeds `NGW_MAX_ATTEMPTS`.
 
 ## Security notes
 
@@ -324,24 +438,14 @@ Recovery of stale processing records increments the attempt count and requeues i
 
 ## Testing and CI
 
-The project includes automated tests covering API validation, notification persistence, recipient handling, idempotency, dispatcher behavior, SMTP provider behavior and database schema validation.
+The project includes automated tests covering API validation and request-size limits, notification persistence, recipient handling, idempotency, dispatcher behavior, template rendering, claim/completion/recovery logic, request filtering and database schema validation.
 
-The latest full Maven verification completed successfully:
+Delivery-path tests mock the `EmailProvider` port. They verify application behavior such as skipping delivery when SMTP is unconfigured and correct classification of success, retryable and permanent outcomes - but they do not exercise `SmtpEmailProvider`. There are currently no unit tests for `SmtpEmailProvider` itself (its dedicated test file is an empty placeholder), and no automated test performs real SMTP connectivity checks or real email delivery. Real SMTP verification remains pending until approved SMTP settings are available.
 
-- **89 tests**
-- **0 failures**
-- **0 errors**
-- **0 skipped**
-- **BUILD SUCCESS**
+GitHub Actions runs on pushes and pull requests to `main`:
 
-The regular Maven suite uses H2 and mocks where appropriate. SMTP provider tests verify application behavior but do not prove real SMTP connectivity or real email delivery.
-
-GitHub Actions runs:
-
-- Java 21 Maven build and verification.
-- MySQL 8.4 integration/schema validation.
-
-The MySQL integration test runs against an isolated CI MySQL service.
+- A Java 21 job running `mvn clean verify` (H2-backed unit and integration tests; `MySQLSchemaValidationTest` is excluded from the default surefire run).
+- A MySQL 8.4 integration job that runs `MySQLSchemaValidationTest` (`@ActiveProfiles("ci-mysql")`) against an isolated MySQL service container, using the `db/migration-mysql` migration set.
 
 ## Future work
 
