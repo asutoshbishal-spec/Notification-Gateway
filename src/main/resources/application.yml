@@ -61,7 +61,3 @@ ngw:
     from: ${NGW_SMTP_FROM:}
     connectivity-check:
       enabled: ${NGW_SMTP_CONNECTIVITY_CHECK:false}
-
-  logging:
-    # Request bodies and template data are never logged in full.
-    log-request-body: ${NGW_LOG_REQUEST_BODY:false}

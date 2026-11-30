@@ -5,6 +5,10 @@
 # It is NOT the approved CMP production schema - production database
 # selection is still pending.
 
+# Bind to loopback only: keeps the app, Swagger UI and H2 console off the LAN.
+server:
+  address: 127.0.0.1
+
 spring:
   datasource:
     url: jdbc:h2:mem:ngw;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
