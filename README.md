@@ -87,7 +87,7 @@ Java 21  |  Spring Boot 4.2.0  |  Maven  |  Spring Web  |  Spring Data JPA  |  H
 - **CMP production SMTP configuration and real production delivery verification are pending.** The SMTP provider implementation and automated tests are complete, and development/demo SMTP verification has been performed successfully (see SMTP configuration). The CMP-approved company SMTP settings have not yet been provided by the module owner. Until the approved SMTP settings are configured and delivery processing is safely enabled, accepted notifications remain `PENDING`.
 - **Production database is NOT confirmed.** H2 is used for local development and automated tests. MySQL integration testing is available, but the production database and deployment configuration still require approval.
 - **Service-to-service authentication and authorization** between CMP modules and NGW are pending the CMP security standard.
-- **API authentication is not implemented.** The bearer authentication declaration in OpenAPI is documentation metadata only; it does not protect the actual endpoints.
+- **API authentication is not implemented.** The `bearerAuth` declaration in the OpenAPI specification is provisional documentation metadata only; it does not authenticate or authorize any request and does not protect the actual endpoints. Service-to-service authentication and authorization remain pending the CMP security standard.
 - **OAuth 2.0 SMTP authentication is not implemented.** The current provider supports SMTP username/password authentication or unauthenticated SMTP, depending on configuration.
 
 ## Build & run
@@ -234,6 +234,8 @@ Optional headers:
 Idempotency-Key: <unique-key>
 X-Client-Id: <calling-module>
 ```
+
+`X-Client-Id` is a caller-supplied value used as a client-scoped idempotency namespace. NGW does not verify that this value represents the actual calling service.
 
 Example request:
 
@@ -433,7 +435,8 @@ Recovery of stale processing records is a separate path from ordinary delivery r
 - Message bodies and template data are not intentionally logged by the normal controller and provider success paths.
 - Error messages receive limited credential-pattern sanitization before persistence or provider logging. This is not a guarantee that all sensitive information is removed from every possible log entry.
 - Production log access, retention and error-message redaction still require security review.
-- API authentication and authorization are not yet implemented.
+- API authentication and authorization are not yet implemented. NGW performs no token validation, no signature verification and no caller authorization on incoming requests.
+- Production exposure requires the CMP-approved service-to-service security standard to be implemented and verified in NGW. Until then, NGW must not be exposed to production callers or untrusted networks.
 - Do not commit `.env` files, credentials or database backups containing sensitive information. See `.gitignore`.
 
 ## Testing and CI
