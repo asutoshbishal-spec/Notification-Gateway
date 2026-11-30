@@ -5,9 +5,12 @@ package com.cmp.ngw.domain.enums;
  *
  * Valid transitions:
  *   PENDING    -> PROCESSING
- *   PROCESSING -> SENT | FAILED
- *   FAILED     -> PENDING   (re-queued for retry while attempts remain)
+ *   PROCESSING -> SENT     (successful delivery)
+ *   PROCESSING -> PENDING  (retryable delivery failure or stale-processing
+ *                          recovery, while attempts remain)
+ *   PROCESSING -> FAILED   (permanent failure or attempts exhausted)
  *   SENT       -> (terminal)
+ *   FAILED     -> (terminal)
  */
 public enum NotificationStatus {
     PENDING,
