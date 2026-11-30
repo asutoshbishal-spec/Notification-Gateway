@@ -84,7 +84,7 @@ Java 21  |  Spring Boot 4.2.0  |  Maven  |  Spring Web  |  Spring Data JPA  |  H
 
 ## Project status / pending items
 
-- **SMTP configuration and real delivery verification are pending.** The SMTP provider implementation and automated tests are complete, but the approved company SMTP settings have not yet been provided by the CMP module owner. The delivery worker and connectivity probe are disabled by default. Until SMTP is configured and delivery processing is safely enabled, accepted notifications remain `PENDING`.
+- **CMP production SMTP configuration and real production delivery verification are pending.** The SMTP provider implementation and automated tests are complete, and development/demo SMTP verification has been performed successfully (see SMTP configuration). The CMP-approved company SMTP settings have not yet been provided by the module owner. Until the approved SMTP settings are configured and delivery processing is safely enabled, accepted notifications remain `PENDING`.
 - **Production database is NOT confirmed.** H2 is used for local development and automated tests. MySQL integration testing is available, but the production database and deployment configuration still require approval.
 - **Service-to-service authentication and authorization** between CMP modules and NGW are pending the CMP security standard.
 - **API authentication is not implemented.** The bearer authentication declaration in OpenAPI is documentation metadata only; it does not protect the actual endpoints.
@@ -189,9 +189,9 @@ The sender address is configured through `NGW_SMTP_FROM`.
 
 SMTP connection settings are bound through `spring.mail.*` from the same `NGW_SMTP_*` variables listed above.
 
-Real SMTP connectivity and actual email delivery have not yet been verified. No approved SMTP settings are configured, the delivery worker and connectivity probe are disabled by default, and accepted notifications remain `PENDING` until SMTP is configured and delivery processing is safely enabled.
+SMTP connectivity and end-to-end delivery have been verified in an isolated development/demo environment using a dedicated Gmail development/demo account against `smtp.gmail.com:587` with STARTTLS. The connectivity check passed, and a real `PARTNER_ONBOARDING` notification submitted via `POST /api/v1/notifications/email` reached status `SENT` (`attemptCount = 2`) with the email received in the Gmail Inbox and the subject and rendered template variables verified. This distinguishes SMTP provider acceptance from recipient inbox confirmation: a `SENT` status plus inbox receipt confirms delivery for this test; earlier steps such as the cause of the first of the two attempts still need investigation. This account and its credentials are for development/demo verification only and are not approved CMP production SMTP settings. No CMP-approved SMTP settings are configured, the delivery worker and connectivity probe are disabled by default, and accepted notifications remain `PENDING` until SMTP is configured and delivery processing is safely enabled.
 
-The actual SMTP hostname, port, TLS requirements, authentication method and approved sender must be confirmed by the module owner or administrator. Do not assume a generic Gmail SMTP configuration is authorized for company use.
+The actual company SMTP hostname, port, TLS requirements, authentication method and approved sender remain pending CMP approval. Do not assume a generic Gmail SMTP configuration is authorized for company use.
 
 Never commit SMTP credentials or store secrets in source control. Use the organization's approved secret-management process.
 
@@ -440,7 +440,9 @@ Recovery of stale processing records is a separate path from ordinary delivery r
 
 The project includes automated tests covering API validation and request-size limits, notification persistence, recipient handling, idempotency, dispatcher behavior, template rendering, claim/completion/recovery logic, request filtering and database schema validation.
 
-Delivery-path tests mock the `EmailProvider` port. They verify application behavior such as skipping delivery when SMTP is unconfigured and correct classification of success, retryable and permanent outcomes - but they do not exercise `SmtpEmailProvider`. There are currently no unit tests for `SmtpEmailProvider` itself (its dedicated test file is an empty placeholder), and no automated test performs real SMTP connectivity checks or real email delivery. Real SMTP verification remains pending until approved SMTP settings are available.
+Delivery-path tests mock the `EmailProvider` port. They verify application behavior such as skipping delivery when SMTP is unconfigured and correct classification of success, retryable and permanent outcomes.
+
+`SmtpEmailProviderTest` contains 11 unit tests covering `SmtpEmailProvider` itself: `isConfigured()` true/false combinations (missing host, sender or credentials; credentials optional when SMTP auth is disabled), `send()` refusal when unconfigured, correct construction of the MIME message (subject, sender, TO/CC/BCC recipients), credential-pattern sanitization in failure exceptions, and `connectivityCheck()` success, failure and unconfigured cases. These tests use a mocked `JavaMailSenderImpl` and do not perform real SMTP connectivity checks or real email delivery.
 
 GitHub Actions runs on pushes and pull requests to `main`:
 
@@ -449,7 +451,7 @@ GitHub Actions runs on pushes and pull requests to `main`:
 
 ## Future work
 
-- **Real SMTP delivery:** configure the approved company SMTP settings and verify one controlled email delivery.
+- **Production SMTP approval:** obtain the CMP-approved company SMTP settings, sender authorization and deployment configuration, then verify controlled production delivery. Development/demo SMTP verification has been completed with a dedicated Gmail account; production SMTP approval remains pending. The retry mechanism is not yet fully validated - the verified test notification required two attempts, and the cause of the first attempt still needs investigation.
 - **Production database:** confirm the CMP-approved production database and deployment configuration.
 - **Service-to-service authentication:** implement authentication and authorization according to the CMP security standard.
 - **Kafka dispatcher:** implement a Kafka-based dispatcher if required by the agreed architecture.
