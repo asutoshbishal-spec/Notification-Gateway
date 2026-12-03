@@ -81,7 +81,17 @@ The current dispatcher implementation is REST-based. Kafka integration is not im
 ## Technology stack
 
 Java 21  |  Spring Boot 4.2.0  |  Maven  |  Spring Web  |  Spring Data JPA  |  Hibernate  |  Flyway  |  H2  |  MySQL 8.4  |  Spring Validation  |  Spring Mail  |  Actuator  |  springdoc-openapi  |  JUnit 5  |  Mockito
+## Demo Release
 
+The CMP Notification Gateway development/demo release **`v1.0.0-demo`** has been published on GitHub.
+
+- **GitHub Release:** [CMP Notification Gateway v1.0.0-demo](https://github.com/asutoshbishal-spec/Notification-Gateway/releases/tag/v1.0.0-demo)
+- **Technical Project Report:** [Download NGW Technical Project Report (PDF)](https://github.com/asutoshbishal-spec/Notification-Gateway/releases/download/v1.0.0-demo/NGW_Technical_Project_Report_v1.0.0-demo.pdf)
+- **PDF SHA-256:** `f2d8afad3e20556b9ee8e22d72d23e8e5e5c5484c88f100c85e7072eb3e4dcd3`
+
+The development/demo implementation and its documented verification are complete. Gmail SMTP connectivity and actual development/demo email receipt have been verified.
+
+**Release status:** Development/demo complete. This release is not production-approved. Production integration remains pending CMP approval and the required security, SMTP, database and deployment configuration.
 ## Project status / pending items
 
 - **CMP production SMTP configuration and real production delivery verification are pending.** The SMTP provider implementation and automated tests are complete, and development/demo SMTP verification has been performed successfully (see SMTP configuration). The CMP-approved company SMTP settings have not yet been provided by the module owner. Until the approved SMTP settings are configured and delivery processing is safely enabled, accepted notifications remain `PENDING`.
