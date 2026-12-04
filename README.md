@@ -449,6 +449,18 @@ Recovery of stale processing records is a separate path from ordinary delivery r
 - Production exposure requires the CMP-approved service-to-service security standard to be implemented and verified in NGW. Until then, NGW must not be exposed to production callers or untrusted networks.
 - Do not commit `.env` files, credentials or database backups containing sensitive information. See `.gitignore`.
 
+### Repository security review
+
+A repository security and public-readiness review was performed on 4 December 2026.
+
+- **Git history secret scan:** Gitleaks v8.30.1 scanned all 20 Git commits using its default rules and reported no leaks.
+- **Postman collection:** Collection, folder and request-level authentication settings were reviewed. Valid example recipient addresses use reserved example domains; request bodies and test values were also reviewed.
+- **Application configuration:** Tracked environment and application configuration files were reviewed. Database and SMTP credentials are supplied through environment-variable references. Local development uses the standard in-memory H2 configuration with the default `sa` account and an empty password.
+- **README privacy checks:** No Windows local paths or private IPv4 addresses were detected. Localhost URLs are used for local development, and the email addresses found use reserved example domains.
+- **Repository hygiene:** `.gitignore` excludes environment files, build output, local database files and backups. No tracked IDE metadata, log files or temporary files were found.
+
+These checks represent a point-in-time review, not a guarantee that the repository is free of every possible sensitive value. Repeat the review before publishing significant changes or deploying the application.
+
 ## Testing and CI
 
 The project includes automated tests covering API validation and request-size limits, notification persistence, recipient handling, idempotency, dispatcher behavior, template rendering, claim/completion/recovery logic, request filtering and database schema validation.
