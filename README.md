@@ -199,7 +199,7 @@ The sender address is configured through `NGW_SMTP_FROM`.
 
 SMTP connection settings are bound through `spring.mail.*` from the same `NGW_SMTP_*` variables listed above.
 
-SMTP connectivity and end-to-end delivery have been verified in an isolated development/demo environment using a dedicated Gmail development/demo account against `smtp.gmail.com:587` with STARTTLS. The connectivity check passed, and a real `PARTNER_ONBOARDING` notification submitted via `POST /api/v1/notifications/email` reached status `SENT` (`attemptCount = 2`) with the email received in the Gmail Inbox and the subject and rendered template variables verified. This distinguishes SMTP provider acceptance from recipient inbox confirmation: a `SENT` status plus inbox receipt confirms delivery for this test; earlier steps such as the cause of the first of the two attempts still need investigation. This account and its credentials are for development/demo verification only and are not approved CMP production SMTP settings. No CMP-approved SMTP settings are configured, the delivery worker and connectivity probe are disabled by default, and accepted notifications remain `PENDING` until SMTP is configured and delivery processing is safely enabled.
+SMTP connectivity and end-to-end delivery have been verified in an isolated development/demo environment using a dedicated Gmail development/demo account against `smtp.gmail.com:587` with STARTTLS. The connectivity check passed, and a real `PARTNER_ONBOARDING` notification submitted via `POST /api/v1/notifications/email` reached status `SENT` (`attemptCount = 1`) with the email received in the Gmail Inbox and the subject and rendered template variables verified. This distinguishes SMTP provider acceptance from recipient inbox confirmation: a `SENT` status plus inbox receipt confirms delivery for this test; the GET status response showed one delivery attempt and no failure reason. The two inbox messages do not establish a retry for this notification. This account and its credentials are for development/demo verification only and are not approved CMP production SMTP settings. No CMP-approved SMTP settings are configured, the delivery worker and connectivity probe are disabled by default, and accepted notifications remain `PENDING` until SMTP is configured and delivery processing is safely enabled.
 
 The actual company SMTP hostname, port, TLS requirements, authentication method and approved sender remain pending CMP approval. Do not assume a generic Gmail SMTP configuration is authorized for company use.
 
@@ -464,10 +464,11 @@ GitHub Actions runs on pushes and pull requests to `main`:
 
 ## Future work
 
-- **Production SMTP approval:** obtain the CMP-approved company SMTP settings, sender authorization and deployment configuration, then verify controlled production delivery. Development/demo SMTP verification has been completed with a dedicated Gmail account; production SMTP approval remains pending. The retry mechanism is not yet fully validated - the verified test notification required two attempts, and the cause of the first attempt still needs investigation.
+- **Production SMTP approval:** obtain the CMP-approved company SMTP settings, sender authorization and deployment configuration, then verify controlled production delivery. Development/demo SMTP verification has been completed with a dedicated Gmail account; production SMTP approval remains pending. Automated retry and failure-classification tests are present, but real SMTP retry behavior has not been exercised in this Gmail delivery test.
 - **Production database:** confirm the CMP-approved production database and deployment configuration.
 - **Service-to-service authentication:** implement authentication and authorization according to the CMP security standard.
 - **Kafka dispatcher:** implement a Kafka-based dispatcher if required by the agreed architecture.
 - Additional notification channels through suitable provider abstractions.
 - OAuth 2.0 SMTP authentication if required by the approved mail platform.
 - Production monitoring, deployment and operational hardening.
+
